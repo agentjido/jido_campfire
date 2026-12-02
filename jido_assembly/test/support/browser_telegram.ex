@@ -77,15 +77,34 @@ defmodule Jido.Assembly.BrowserTelegram do
 
   @impl GenServer
   def handle_info({:sent, request, receipt}, %{request: request} = state) do
-    for index <- 1..state.reply_count do
-      body = if state.reply_count == 1, do: state.evidence, else: "#{state.evidence} #{index}"
-      ingest_reply!(state, receipt, 900_000 + index, body)
+    send(self(), {:fixture_replies, receipt})
+    {:noreply, state}
+  end
+
+  def handle_info({:sent, _other, _receipt}, state), do: {:noreply, state}
+
+  def handle_info({:fixture_replies, receipt} = burst, state) do
+    case Map.get(state, :reply_gate) do
+      gate when is_binary(gate) and gate != "" ->
+        if File.exists?(gate) do
+          send_replies(state, receipt)
+        else
+          Process.send_after(self(), burst, 25)
+        end
+
+      _unset ->
+        send_replies(state, receipt)
     end
 
     {:noreply, state}
   end
 
-  def handle_info({:sent, _other, _receipt}, state), do: {:noreply, state}
+  defp send_replies(state, receipt) do
+    for index <- 1..state.reply_count do
+      body = if state.reply_count == 1, do: state.evidence, else: "#{state.evidence} #{index}"
+      ingest_reply!(state, receipt, 900_000 + index, body)
+    end
+  end
 
   defp ingest_reply!(state, receipt, id, body) do
     reply = %{
