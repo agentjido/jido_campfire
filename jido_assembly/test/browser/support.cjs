@@ -12,11 +12,11 @@ const appDirectory = path.resolve(__dirname, "../..");
 const releaseRoom = "room:jido-chat-release";
 
 async function openReleasePlayers(t, fixture = null) {
-  const { url, releaseTelegram } = await startAssembly(t, fixture);
+  const { url, database, releaseTelegram } = await startAssembly(t, fixture);
   const browser = await startBrowser(t);
   const maya = await openPlayer(browser, url, "Maya Reyes");
   const eli = await openPlayer(browser, url, "Eli Park");
-  return { maya, eli, url, releaseTelegram };
+  return { maya, eli, url, database, releaseTelegram };
 }
 
 async function startBrowser(t) {
@@ -163,9 +163,17 @@ async function startAssembly(t, fixture = null) {
       Application.put_env(:jido_assembly, :agent_trigger_options, release_delegation: true)
     end
 
+    telegram? = System.get_env("ASSEMBLY_BROWSER_TELEGRAM") == "1"
+
+    if telegram? do
+      # The fixture starts an account with a fake transport. A periodic reconcile
+      # would stop that manually started account because its declaration is stopped.
+      Application.put_env(:jido_assembly, :chat_runtime_options, reconcile_interval: :infinity)
+    end
+
     {:ok, _apps} = Application.ensure_all_started(:jido_assembly)
 
-    if System.get_env("ASSEMBLY_BROWSER_TELEGRAM") == "1" do
+    if telegram? do
       {:ok, _fixture} = Jido.Assembly.BrowserTelegram.start_link(%{
         request: System.fetch_env!("ASSEMBLY_BROWSER_TELEGRAM_REQUEST"),
         evidence: System.fetch_env!("ASSEMBLY_BROWSER_TELEGRAM_EVIDENCE"),

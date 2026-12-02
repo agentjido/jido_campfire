@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const { test } = require("node:test");
 const { openReleasePlayers } = require("./support.cjs");
 
@@ -7,7 +8,7 @@ test("UI11 two live sessions receive the same unique replies within the burst bu
   const evidence = "Fixture burst reply";
   const replyCount = 24;
   const budgetMs = 10_000;
-  const { maya, eli, releaseTelegram } = await openReleasePlayers(t, {
+  const { maya, eli, database, releaseTelegram } = await openReleasePlayers(t, {
     request, evidence, replyCount, holdTelegramReplies: true
   });
 
@@ -37,7 +38,16 @@ test("UI11 two live sessions receive the same unique replies within the burst bu
 
   async function receive({ thread, rootId }) {
     const rows = thread.locator("[data-assembly-message-id]").filter({ hasText: evidence });
-    await rows.nth(replyCount - 1).waitFor({ timeout: budgetMs });
+    try {
+      await rows.nth(replyCount - 1).waitFor({ timeout: budgetMs });
+    } catch (error) {
+      const threadId = rootId.replaceAll("'", "''");
+      const stored = execFileSync("sqlite3", [
+        "-readonly", database, `SELECT COUNT(*) FROM assembly_chat_history WHERE thread_id = '${threadId}'`
+      ], { encoding: "utf8" }).trim();
+      t.diagnostic(`Reply counts after the deadline. SQLite: ${stored}. Browser: ${await rows.count()}.`);
+      throw error;
+    }
     assert.equal(await rows.count(), replyCount);
 
     const identities = await rows.evaluateAll((messages) => messages.map((message) => ({

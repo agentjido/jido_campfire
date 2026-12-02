@@ -16,7 +16,7 @@ defmodule Jido.Assembly.Application do
       {Jido.Assembly.ChatStorage,
        path: Application.get_env(:jido_assembly, :sqlite_path, "data/jido_assembly_v3.sqlite3"),
        mode: Jido.Assembly.Pilot.mode()},
-      Jido.Assembly.ChatRuntime,
+      {Jido.Assembly.ChatRuntime, Application.get_env(:jido_assembly, :chat_runtime_options, [])},
       Jido.Assembly.Seeds,
       {Task.Supervisor, name: Jido.Assembly.AgentRuns.Tasks},
       Jido.Assembly.AgentRuns,
