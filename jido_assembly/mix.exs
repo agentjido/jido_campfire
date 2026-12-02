@@ -51,6 +51,7 @@ defmodule Jido.Assembly.MixProject do
       {:phoenix_live_view, "~> 1.2"},
       {:hologram, "~> 0.12.0"},
       {:jido, "~> 3.0.0-beta.3"},
+      {:mdex, "~> 0.15.0", override: true},
       {:jido_chat,
        github: "agentjido/jido_chat", ref: "ab816aeffe22b9c679f52701a359cc38bb883c8b"},
       {:ex_gram, "~> 0.71.0"},
