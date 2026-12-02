@@ -12,11 +12,11 @@ const appDirectory = path.resolve(__dirname, "../..");
 const releaseRoom = "room:jido-chat-release";
 
 async function openReleasePlayers(t, fixture = null) {
-  const { url } = await startAssembly(t, fixture);
+  const { url, releaseTelegram } = await startAssembly(t, fixture);
   const browser = await startBrowser(t);
   const maya = await openPlayer(browser, url, "Maya Reyes");
   const eli = await openPlayer(browser, url, "Eli Park");
-  return { maya, eli, url };
+  return { maya, eli, url, releaseTelegram };
 }
 
 async function startBrowser(t) {
@@ -80,17 +80,25 @@ async function completeRelease({ maya, eli, url }, request, checkEvidence) {
 
 async function openPlayer(browser, url, name) {
   const page = await openPage(browser, url);
-  await page.getByRole("combobox", { name: "View as", exact: true }).selectOption({ label: name });
+  const viewer = page.getByRole("combobox", { name: "View as", exact: true });
+  const id = await playerId(viewer, name);
+  if (await viewer.getAttribute("data-assembly-viewer") !== id) {
+    await viewer.selectOption(id);
+  }
   await waitForPlayer(page, name);
   return page;
 }
 
 async function waitForPlayer(page, name) {
-  await page.waitForFunction((label) => {
-    const viewer = document.getElementById("assembly-demo-users");
-    return viewer.selectedOptions[0]?.textContent === label &&
-      viewer.selectedOptions[0]?.value === viewer.dataset.assemblyViewer;
-  }, name);
+  const viewer = page.getByRole("combobox", { name: "View as", exact: true });
+  const id = await playerId(viewer, name);
+  await viewer.and(page.locator(`[data-assembly-viewer="${id}"]`)).waitFor();
+}
+
+async function playerId(viewer, name) {
+  const id = await viewer.getByRole("option", { name, exact: true, includeHidden: true }).getAttribute("value");
+  assert.ok(id);
+  return id;
 }
 
 async function openPage(browser, url, viewport = { width: 1440, height: 960 }) {
@@ -138,6 +146,7 @@ async function startAssembly(t, fixture = null) {
   const database = path.join(directory, "assembly.sqlite3");
   const readyFile = path.join(directory, "ready");
   const agentGate = path.join(directory, "agent-release");
+  const telegramGate = path.join(directory, "telegram-release");
   const server = spawn("mix", ["run", "--no-start", "--no-halt", "-e", `
     Application.put_env(:jido_assembly, :sqlite_path, System.fetch_env!("ASSEMBLY_BROWSER_DB"))
     Application.put_env(:jido_assembly, :bridge_options,
@@ -160,6 +169,7 @@ async function startAssembly(t, fixture = null) {
       {:ok, _fixture} = Jido.Assembly.BrowserTelegram.start_link(%{
         request: System.fetch_env!("ASSEMBLY_BROWSER_TELEGRAM_REQUEST"),
         evidence: System.fetch_env!("ASSEMBLY_BROWSER_TELEGRAM_EVIDENCE"),
+        reply_gate: System.get_env("ASSEMBLY_BROWSER_TELEGRAM_GATE"),
         reply_count: String.to_integer(System.fetch_env!("ASSEMBLY_BROWSER_TELEGRAM_REPLY_COUNT"))
       })
     end
@@ -176,6 +186,7 @@ async function startAssembly(t, fixture = null) {
       ASSEMBLY_BROWSER_RELEASE_DELEGATION: fixture?.releaseDelegation ? "1" : "0",
       ASSEMBLY_BROWSER_TELEGRAM: fixture?.telegram || fixture?.request ? "1" : "0",
       ASSEMBLY_BROWSER_TELEGRAM_REQUEST: fixture?.request ?? "",
+      ASSEMBLY_BROWSER_TELEGRAM_GATE: fixture?.holdTelegramReplies ? telegramGate : "",
       ASSEMBLY_BROWSER_TELEGRAM_EVIDENCE: fixture?.evidence ?? "",
       ASSEMBLY_BROWSER_TELEGRAM_REPLY_COUNT: String(fixture?.replyCount ?? 1),
       HOLOGRAM_START: "1",
@@ -206,7 +217,14 @@ async function startAssembly(t, fixture = null) {
     const ready = await access(readyFile).then(() => true, () => false);
     if (ready) {
       const response = await fetch(url + "/health", { signal: AbortSignal.timeout(500) }).catch(() => null);
-      if (response?.ok) return { url, database, releaseAgent: () => writeFile(agentGate, "") };
+      if (response?.ok) {
+        return {
+          url,
+          database,
+          releaseAgent: () => writeFile(agentGate, ""),
+          releaseTelegram: () => writeFile(telegramGate, "")
+        };
+      }
     }
     await delay(150);
   }
