@@ -53,6 +53,7 @@ defmodule Jido.Assembly.MixProject do
       {:jido,
        github: "agentjido/jido", ref: "ec96da6015b4b1e5a1642d50651235d9d52808ec", override: true},
       # Use the V3 revisions that match Assembly's room and bridge contracts.
+      {:mdex, "~> 0.15.0", override: true},
       {:jido_chat,
        github: "agentjido/jido_chat",
        ref: "c0e1cf36e3ae3ca205427f8aa992951458915425",
